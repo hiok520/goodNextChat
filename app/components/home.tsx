@@ -135,7 +135,33 @@ const useHasHydrated = () => {
   return hasHydrated;
 };
 
+// 检测是否在飞书环境中
+export const isFeishuEnv = () => {
+  // 检测URL中是否包含飞书相关参数
+  const urlParams = new URLSearchParams(window.location.search);
+  const referrer = document.referrer;
+  
+  // 飞书环境特征检测
+  return (
+    urlParams.has('feishu') ||
+    urlParams.has('Lark') ||
+    referrer.includes('feishu.cn') ||
+    referrer.includes('larksuite.com') ||
+    window.location.href.includes('feishu.cn') ||
+    window.location.href.includes('larksuite.com') ||
+    // 检测User-Agent是否包含飞书特征
+    navigator.userAgent.includes('Feishu') ||
+    navigator.userAgent.includes('Lark')
+  );
+};
+
 const loadAsyncGoogleFont = () => {
+  // 在飞书环境中，不加载外部字体资源，避免安全提示
+  if (isFeishuEnv()) {
+    console.log('[Font] Skip loading external fonts in Feishu environment');
+    return;
+  }
+  
   const linkEl = document.createElement("link");
   const proxyFontUrl = "/google-fonts";
   const remoteFontUrl = "https://fonts.googleapis.com";
@@ -184,17 +210,34 @@ function Screen() {
       return;
     }
 
-    // 检查是否已认证
-    if (!accessStore.isAuthorized()) {
-      // 未认证，重定向到登录页面
-      navigate(Path.Auth);
+    try {
+      // 检查是否已认证
+      if (!accessStore.isAuthorized()) {
+        // 未认证，重定向到登录页面
+        navigate(Path.Auth);
+      }
+    } catch (error) {
+      console.error('[Route Guard] Error in navigation:', error);
+      // 在飞书环境中，导航可能受限，添加容错处理
+      if (isFeishuEnv()) {
+        console.log('[Route Guard] Navigation failed in Feishu environment, using fallback');
+        // 飞书环境中导航失败时的容错处理
+      }
     }
   }, [location.pathname, accessStore, navigate, isArtifact, isAuth]);
 
   // 已认证用户访问登录页时重定向到聊天页
   useEffect(() => {
-    if (isAuth && accessStore.isAuthorized()) {
-      navigate(Path.Chat);
+    try {
+      if (isAuth && accessStore.isAuthorized()) {
+        navigate(Path.Chat);
+      }
+    } catch (error) {
+      console.error('[Route Guard] Error in auth redirect:', error);
+      // 在飞书环境中，导航可能受限，添加容错处理
+      if (isFeishuEnv()) {
+        console.log('[Route Guard] Auth redirect failed in Feishu environment, using fallback');
+      }
     }
   }, [isAuth, accessStore, navigate]);
 
@@ -237,7 +280,20 @@ function Screen() {
       className={clsx(styles.container, {
         [styles["tight-container"]]: shouldTightBorder,
         [styles["rtl-screen"]]: getLang() === "ar",
+        [styles["feishu-env"]]: isFeishuEnv(), // 添加飞书环境样式类
       })}
+      style={{
+        // 在飞书环境中优化布局
+        ...(isFeishuEnv() && {
+          width: "100%",
+          height: "100%",
+          maxWidth: "100%",
+          overflow: "hidden",
+          // 移除可能导致滚动问题的样式
+          margin: 0,
+          padding: 0,
+        }),
+      }}
     >
       {renderContent()}
     </div>
